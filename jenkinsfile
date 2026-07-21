@@ -15,23 +15,32 @@ pipeline{
             }
         }
 
-        stage('Stop Old Container') {
-            steps{
-                sh 'docker stop flask-container || true'
-
-                sh 'docker rm flask-container || true'
-            }
-        }
-
-        stage('Run Container') {
+        stage('Tag Docker Image') {
             steps {
-                sh 'docker run -d -p 5000:5000 --name flask-container flask-app:v1'
+                sh 'docker tag flask-app:v1 likhith2/flask-app:v1'
             }
-        }
+        } 
+        stage('Docker Login') {
+            steps {
+                withCredentials([usernamePassword(
+                credentialsId: 'dockerhub',
+                usernameVariable: 'DOCKER_USER',
+                passwordVariable: 'DOCKER_PASS'
+            )]) {
+                 sh 'echo $DOCKER_PASS | docker login -u $DOCKER_USER --password-stdin'
+                }
+            }
+        }  
+
+        stage('Push Docker Image') {
+            steps {
+                sh 'docker push likhith2/flask-app:v1'
+            }
+        }    
 
         stage('Verify') {
             steps {
-                sh 'docker ps'
+                sh 'docker images'
             }
         }
     }
