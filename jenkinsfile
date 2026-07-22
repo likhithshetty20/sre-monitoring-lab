@@ -1,9 +1,14 @@
-pipeline{
+pipeline {
     agent any
 
+    environment {
+        IMAGE_NAME = "likhith2/flask-app"
+        IMAGE_TAG = "build-${BUILD_NUMBER}"
+    }
+
     stages {
-        
-        stage('checkout') {
+
+        stage('Checkout') {
             steps {
                 checkout scm
             }
@@ -11,43 +16,77 @@ pipeline{
 
         stage('Build Docker Image') {
             steps {
-                sh 'docker build -t flask-app:v1 .'
+                sh '''
+                docker build -t ${IMAGE_NAME}:${IMAGE_TAG} .
+                '''
             }
         }
 
-        stage('Tag Docker Image') {
-            steps {
-                sh 'docker tag flask-app:v1 likhith2/flask-app:v1'
-            }
-        } 
         stage('Docker Login') {
             steps {
                 withCredentials([usernamePassword(
-                credentialsId: 'dockerhub',
-                usernameVariable: 'DOCKER_USER',
-                passwordVariable: 'DOCKER_PASS'
-            )]) {
-                 sh 'echo $DOCKER_PASS | docker login -u $DOCKER_USER --password-stdin'
+                    credentialsId: 'dockerhub',
+                    usernameVariable: 'DOCKER_USER',
+                    passwordVariable: 'DOCKER_PASS'
+                )]) {
+                    sh '''
+                    echo $DOCKER_PASS | docker login -u $DOCKER_USER --password-stdin
+                    '''
                 }
             }
-        }  
+        }
 
         stage('Push Docker Image') {
             steps {
-                sh 'docker push likhith2/flask-app:v1'
+                sh '''
+                docker push ${IMAGE_NAME}:${IMAGE_TAG}
+                '''
             }
-        }  
+        }
 
-        stage('Check Kubernetes') {
+        stage('Deploy to Kubernetes') {
             steps {
-                sh 'kubectl get nodes'
-            }
-        }  
+                sh '''
+                 
+                 
 
-        stage('Verify') {
-            steps {
-                sh 'docker images'
+                kubectl apply -f deployment.yaml
+                kubectl apply -f service.yaml
+
+                kubectl set image deployment/flask-app \
+                flask-app=${IMAGE_NAME}:${IMAGE_TAG}
+
+                kubectl rollout status deployment/flask-app
+                '''
             }
+        }
+
+        stage('Verify Deployment') {
+            steps {
+                sh '''
+                kubectl get deployments
+                kubectl get pods
+                kubectl get services
+                '''
+            }
+        }
+
+        stage('Verify Docker Images') {
+            steps {
+                sh '''
+                docker images
+                '''
+            }
+        }
+    }
+
+    post {
+        success {
+            echo 'Pipeline completed successfully!'
+        }
+
+        failure {
+            echo 'Pipeline failed. Please check the build logs.'
         }
     }
 }
